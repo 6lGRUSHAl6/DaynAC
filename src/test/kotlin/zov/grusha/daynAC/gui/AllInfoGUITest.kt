@@ -125,7 +125,7 @@ class AllInfoGUITest {
     }
 
     private fun compassSlot(inventory: Inventory, uuid: UUID): Int {
-        for (slot in 0 until 45) {
+        for (slot in 9 until 45) {
             if (suspectOf(inventory.getItem(slot)) == uuid) return slot
         }
         error("Компас для $uuid не найден")
@@ -159,11 +159,12 @@ class AllInfoGUITest {
         val inventory = gui.open(admin(Permissions.VIEW))
 
         assertEquals(54, inventory.size)
-        for (slot in 0 until 54) {
+        for (slot in 9 until 45) {
             val item = assertNotNull(inventory.getItem(slot), "слот $slot")
-            assertEquals(Material.GRAY_STAINED_GLASS_PANE, item.type)
+            assertEquals(Material.BLACK_STAINED_GLASS_PANE, item.type)
         }
-        assertEquals("§7Нет данных", inventory.getItem(0)!!.itemMeta!!.displayName)
+        assertEquals("§bDaynAC", inventory.getItem(0)!!.itemMeta!!.displayName)
+        assertEquals(Material.ENDER_PEARL, inventory.getItem(0)!!.type)
     }
 
     // --- Карточки -----------------------------------------------------------
@@ -174,9 +175,9 @@ class AllInfoGUITest {
         track(id, history = emptyList(), active = emptyList(), hits = 0, windowFill = 3)
 
         val inventory = gui.open(admin(Permissions.VIEW))
-        val item = inventory.getItem(0)!!
+        val item = inventory.getItem(9)!!
 
-        assertEquals(Material.CLOCK, item.type)
+        assertEquals(Material.PAPER, item.type)
         val displayName = item.itemMeta!!.displayName
         assertTrue(displayName.contains("Не в сети"))
         assertTrue(displayName.startsWith("§e"), "имя должно быть подставлено, displayName=$displayName")
@@ -189,9 +190,9 @@ class AllInfoGUITest {
         val id = UUID.randomUUID()
         track(id, history = emptyList(), active = emptyList(), hits = 20, windowFill = 16)
 
-        val item = gui.open(admin(Permissions.VIEW)).getItem(0)!!
+        val item = gui.open(admin(Permissions.VIEW)).getItem(9)!!
 
-        assertEquals(Material.CLOCK, item.type)
+        assertEquals(Material.PAPER, item.type)
         assertTrue(loreOf(item).any { it.contains("анализ не ведётся") })
         assertTrue(loreOf(item).any { it.contains("режиме записи") })
     }
@@ -203,7 +204,7 @@ class AllInfoGUITest {
         track(id, history = listOf(0.2, 0.8), hits = 42, windowFill = 16)
 
         val inventory = gui.open(admin(Permissions.VIEW))
-        val item = inventory.getItem(0)!!
+        val item = inventory.getItem(9)!!
 
         assertEquals(Material.COMPASS, item.type)
         assertEquals(id, suspectOf(item))
@@ -248,7 +249,7 @@ class AllInfoGUITest {
         val id = UUID.randomUUID()
         track(id, history = listOf(0.8), active = emptyList(), hits = 30, windowFill = 2)
 
-        val item = gui.open(admin(Permissions.VIEW)).getItem(0)!!
+        val item = gui.open(admin(Permissions.VIEW)).getItem(9)!!
         val lore = loreOf(item)
 
         assertTrue(lore.any { it.contains("(история)") })
@@ -256,6 +257,21 @@ class AllInfoGUITest {
         assertTrue(lore.any { it.contains("Предсказаний нет — после сброса флагов") })
         assertTrue(lore.any { it.contains("Среднее: §7—") })
         assertTrue(lore.any { it.contains("окно набирается заново") })
+    }
+
+    @Test
+    fun `dashboard shows total and online player counts`() {
+        val online = server.addPlayer("OnlineRisk")
+        track(online.uniqueId, history = listOf(0.9), active = listOf(0.8))
+        engineHitCounts[online.uniqueId] = 15 // also present in hitCounts; dashboard must count once
+        track(UUID.randomUUID(), history = emptyList(), active = emptyList(), windowFill = 4)
+
+        val inventory = gui.open(admin(Permissions.VIEW))
+        assertTrue(loreOf(inventory.getItem(0)!!).any { it.contains("Игроков: §f2") })
+        assertTrue(loreOf(inventory.getItem(8)!!).any { it.contains("Сейчас: §f1") })
+        assertNull(inventory.getItem(2))
+        assertNull(inventory.getItem(4))
+        assertNull(inventory.getItem(6))
     }
 
     // --- Сортировка и страницы ---------------------------------------------
@@ -272,10 +288,10 @@ class AllInfoGUITest {
 
         val inventory = gui.open(admin(Permissions.VIEW))
 
-        assertEquals(onlineHigh.uniqueId, suspectOf(inventory.getItem(0)))
-        assertEquals(onlineLow.uniqueId, suspectOf(inventory.getItem(1)))
-        // Оффлайн-игрок без истории — CLOCK, но всё равно после онлайна.
-        assertEquals(Material.CLOCK, inventory.getItem(2)!!.type)
+        assertEquals(onlineHigh.uniqueId, suspectOf(inventory.getItem(9)))
+        assertEquals(onlineLow.uniqueId, suspectOf(inventory.getItem(10)))
+        // Игрок без истории использует бумагу, но всё равно идёт после онлайна.
+        assertEquals(Material.PAPER, inventory.getItem(11)!!.type)
     }
 
     @Test
@@ -287,25 +303,29 @@ class AllInfoGUITest {
 
         val inventory = gui.open(admin(Permissions.VIEW))
 
-        assertEquals(alice.uniqueId, suspectOf(inventory.getItem(0)))
-        assertEquals(bob.uniqueId, suspectOf(inventory.getItem(1)))
+        assertEquals(alice.uniqueId, suspectOf(inventory.getItem(9)))
+        assertEquals(bob.uniqueId, suspectOf(inventory.getItem(10)))
     }
 
     @Test
-    fun `single page has no navigation row`() {
+    fun `single page keeps dashboard footer and disabled paging controls`() {
         track(UUID.randomUUID(), listOf(0.5))
 
         val inventory = gui.open(admin(Permissions.VIEW))
 
-        assertNull(inventory.getItem(45))
-        assertNull(inventory.getItem(49))
-        assertNull(inventory.getItem(53))
+        assertEquals("§7← Предыдущая", inventory.getItem(45)!!.itemMeta!!.displayName)
+        assertEquals("§fСтраница §e1§f/§e1", inventory.getItem(49)!!.itemMeta!!.displayName)
+        assertNull(inventory.getItem(47))
+        assertEquals("§7Следующая →", inventory.getItem(53)!!.itemMeta!!.displayName)
+        assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(45)!!.type)
+        assertEquals(Material.BOOK, inventory.getItem(49)!!.type)
+        assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(53)!!.type)
     }
 
     @Test
     fun `pagination renders arrows and switches pages in place`() {
-        // 46 карточек: у каждой свой скор 0.01..0.46, сортировка по убыванию.
-        val ids = (1..46).map { UUID.randomUUID() }
+        // 37 карточек: у каждой свой скор 0.01..0.37, сортировка по убыванию.
+        val ids = (1..37).map { UUID.randomUUID() }
         ids.forEachIndexed { index, id -> track(id, listOf((index + 1) / 100.0)) }
         val admin = admin(Permissions.VIEW)
         val inventory = gui.open(admin)
@@ -313,25 +333,25 @@ class AllInfoGUITest {
         assertEquals("§7← Предыдущая", inventory.getItem(45)!!.itemMeta!!.displayName)
         assertEquals("§fСтраница §e1§f/§e2", inventory.getItem(49)!!.itemMeta!!.displayName)
         assertEquals("§aСледующая →", inventory.getItem(53)!!.itemMeta!!.displayName)
-        val firstPageTop = suspectOf(inventory.getItem(0))
-        assertEquals(ids[45], firstPageTop, "первым идёт самый высокий скор")
+        val firstPageTop = suspectOf(inventory.getItem(9))
+        assertEquals(ids[36], firstPageTop, "первым идёт самый высокий скор")
 
         gui.onInventoryClick(click(admin, 53))
 
         assertEquals("§a← Предыдущая", inventory.getItem(45)!!.itemMeta!!.displayName)
         assertEquals("§fСтраница §e2§f/§e2", inventory.getItem(49)!!.itemMeta!!.displayName)
         assertEquals("§7Следующая →", inventory.getItem(53)!!.itemMeta!!.displayName)
-        assertEquals(ids[0], suspectOf(inventory.getItem(0)), "на второй странице остался самый низкий скор")
+        assertEquals(ids[0], suspectOf(inventory.getItem(9)), "на второй странице остался самый низкий скор")
 
         gui.onInventoryClick(click(admin, 45))
 
         assertEquals("§fСтраница §e1§f/§e2", inventory.getItem(49)!!.itemMeta!!.displayName)
-        assertEquals(ids[45], suspectOf(inventory.getItem(0)))
+        assertEquals(ids[36], suspectOf(inventory.getItem(9)))
     }
 
     @Test
     fun `reopening returns to the last viewed page`() {
-        val ids = (1..46).map { UUID.randomUUID() }
+        val ids = (1..37).map { UUID.randomUUID() }
         ids.forEachIndexed { index, id -> track(id, listOf((index + 1) / 100.0)) }
         val admin = admin(Permissions.VIEW)
 
@@ -344,7 +364,7 @@ class AllInfoGUITest {
 
     @Test
     fun `page index is clamped when the list shrinks`() {
-        val ids = (1..46).map { UUID.randomUUID() }
+        val ids = (1..37).map { UUID.randomUUID() }
         ids.forEachIndexed { index, id -> track(id, listOf((index + 1) / 100.0)) }
         val admin = admin(Permissions.VIEW)
         gui.open(admin)
@@ -355,8 +375,8 @@ class AllInfoGUITest {
         tracked += ids[0]
         val reopened = gui.open(admin)
 
-        assertNull(reopened.getItem(49), "одна страница — навигации нет")
-        assertEquals(ids[0], suspectOf(reopened.getItem(0)))
+        assertEquals("§fСтраница §e1§f/§e1", reopened.getItem(49)!!.itemMeta!!.displayName)
+        assertEquals(ids[0], suspectOf(reopened.getItem(9)))
     }
 
     // --- Клики --------------------------------------------------------------
@@ -556,7 +576,7 @@ class AllInfoGUITest {
 
     @Test
     fun `quit clears the remembered page`() {
-        val ids = (1..46).map { UUID.randomUUID() }
+        val ids = (1..37).map { UUID.randomUUID() }
         ids.forEachIndexed { index, id -> track(id, listOf((index + 1) / 100.0)) }
         val admin = admin(Permissions.VIEW)
         gui.open(admin)
@@ -569,6 +589,6 @@ class AllInfoGUITest {
         val reopened = gui.open(admin)
         // Страница сброшена на первую, карточки снова с самых высоких скоров.
         assertEquals("§fСтраница §e1§f/§e2", reopened.getItem(49)!!.itemMeta!!.displayName)
-        assertEquals(ids[45], suspectOf(reopened.getItem(0)))
+        assertEquals(ids[36], suspectOf(reopened.getItem(9)))
     }
 }

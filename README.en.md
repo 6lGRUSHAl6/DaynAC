@@ -336,7 +336,8 @@ The `[punishment windows ...]` block appears once a confirmation streak is open,
 `/daynac allinfo` opens a menu with all tracked players (including those who have already left, until TTL cleanup):
 
 - **Sorting:** online players first, then by descending maximum score over the last window of 16 hits (old spikes do not lift a player in the list), then by name. The order is stable between openings.
-- **Pages:** 45 players per page with navigation buttons at the bottom; the page is remembered, so reopening the menu brings you back to the same one.
+- **Dashboard:** the top row shows the total number of tracked players and how many are online.
+- **Pages:** 36 players per page below the dashboard, with navigation buttons at the bottom; the page is remembered, so reopening the menu brings you back to the same one.
 - **Player card:** online status, window progress (`Hits: n/16`), recent scores, maximum, average, ping, and a verdict (`Most likely legit` → `Needs observation` → `Suspicious` → `Dangerous cheater`; after an inactivity reset - `Flags cleared after inactivity`). If there are no predictions, the card explains why: the window is not yet filled, the player is in recording mode, or detection is disabled.
 - **Observation:** left-clicking a card (permission `daynac.spectate`) switches the admin to spectator mode and teleports them to the player. The return point is remembered on the first click, and you can switch between players; `/daynac reset` takes you back to the original place and game mode. Changing your game mode manually ends the observation and drops the return point.
 

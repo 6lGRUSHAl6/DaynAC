@@ -36,11 +36,12 @@ class AllInfoGUI(
 ) : Listener {
 
     companion object {
-        private const val TITLE = "§8DaynAC — наблюдаемые игроки"
+        private const val TITLE = "§8DaynAC"
         private const val GUI_SIZE = 54
 
-        /** 5 рядов (45 слотов) под карточки; 6-й ряд — под навигацию. */
-        private const val PLAYERS_PER_PAGE = 45
+        /** Первый ряд — сводка, четыре следующих — до 36 карточек. */
+        private const val CARD_START_SLOT = 9
+        private const val PLAYERS_PER_PAGE = 36
 
         private const val NAV_PREV_SLOT = 45
         private const val NAV_INFO_SLOT = 49
@@ -152,7 +153,8 @@ class AllInfoGUI(
         val online: Boolean,
         val history: List<Double>,
         val hitCount: Int,
-        val windowFill: Int
+        val windowFill: Int,
+        val activeAverage: Double?
     ) {
         /**
          * Максимум не за всю историю, а только за последнее окно
@@ -174,7 +176,7 @@ class AllInfoGUI(
      * стабильной сортировки бессмысленна. `sortedWith` в Kotlin стабильна.
      */
     private fun collectCards(): List<Card> {
-        val ids = engine.getTrackedPlayerIds() + engine.hitCounts.keys
+        val ids = (engine.getTrackedPlayerIds() + engine.hitCounts.keys).toSet()
         nameCache.keys.retainAll(ids)   // имена игроков, которых больше нет в tracking
         val cards = ids.asSequence().map { uuid ->
             val onlinePlayer = Bukkit.getPlayer(uuid)
@@ -184,7 +186,8 @@ class AllInfoGUI(
                 online = onlinePlayer != null,
                 history = engine.getScoreHistory(uuid),
                 hitCount = engine.getHitCount(uuid),
-                windowFill = hitTracker.getWindowFill(uuid)
+                windowFill = hitTracker.getWindowFill(uuid),
+                activeAverage = engine.getRecentPredictions(uuid).takeIf { it.isNotEmpty() }?.average()
             )
         }.sortedWith(
             compareByDescending<Card> { it.online }
@@ -254,9 +257,11 @@ class AllInfoGUI(
         inventory.clear()
 
         val cards = collectCards()
+        renderDashboard(inventory, cards)
         if (cards.isEmpty()) {
             fillEmptyState(inventory)
             openPages[admin.uniqueId] = 0
+            renderNavigation(inventory, 0, 1, 0)
             return
         }
 
@@ -267,11 +272,35 @@ class AllInfoGUI(
         val from = page * PLAYERS_PER_PAGE
         val to = minOf(from + PLAYERS_PER_PAGE, cards.size)
         for (i in from until to) {
-            inventory.setItem(i - from, cardToItem(cards[i]))
+            inventory.setItem(CARD_START_SLOT + i - from, cardToItem(cards[i]))
         }
 
-        // Кнопок нет на единственной странице: незачем занимать ряд под неработающие стрелки.
-        if (pages > 1) renderNavigation(inventory, page, pages, cards.size)
+        renderNavigation(inventory, page, pages, cards.size)
+    }
+
+    /** Верхний ряд показывает состояние всего списка, не только текущей страницы. */
+    private fun renderDashboard(inventory: Inventory, cards: List<Card>) {
+        inventory.setItem(0, dashboardItem(
+            Material.ENDER_PEARL,
+            "§bDaynAC",
+            listOf("§7Игроков: §f${cards.size}")
+        ))
+        inventory.setItem(8, dashboardItem(
+            Material.LIME_DYE,
+            "§aВ сети",
+            listOf("§7Сейчас: §f${cards.count { it.online }}")
+        ))
+        val divider = dashboardItem(Material.GRAY_STAINED_GLASS_PANE, "§8·", emptyList())
+        for (slot in 1..7 step 2) inventory.setItem(slot, divider)
+    }
+
+    private fun dashboardItem(material: Material, title: String, lore: List<String>): ItemStack {
+        val item = ItemStack(material)
+        val meta = item.itemMeta
+        meta.setDisplayName(title)
+        meta.lore = lore
+        item.itemMeta = meta
+        return item
     }
 
     private fun cardToItem(card: Card): ItemStack =
@@ -279,7 +308,7 @@ class AllInfoGUI(
 
     /** Игрок наблюдаем, но предсказаний ещё нет — окно признаков не заполнено. */
     private fun watchItem(card: Card): ItemStack {
-        val item = ItemStack(Material.CLOCK)
+        val item = ItemStack(Material.PAPER)
         val meta = item.itemMeta
         meta.setDisplayName("§e${card.name} " + onlineTag(card.online))
 
@@ -304,9 +333,8 @@ class AllInfoGUI(
     private fun compassItem(card: Card): ItemStack {
         // Активные флаги: по ним считаются урон и наказание. После сброса по простою
         // они пусты, хотя журнал сохранён — карточка это покажет.
-        val active = engine.getRecentPredictions(card.uuid)
-        val flagsCleared = active.isEmpty()
-        val average = active.average() // NaN при снятых флагах - тогда в лоре прочерк
+        val average = card.activeAverage ?: Double.NaN
+        val flagsCleared = card.activeAverage == null
 
         val item = ItemStack(Material.COMPASS)
         val meta = item.itemMeta as CompassMeta
@@ -336,18 +364,21 @@ class AllInfoGUI(
             label = if (hasPrev) "§a← Предыдущая" else "§7← Предыдущая",
             nav = if (hasPrev) "prev" else null,
             lore = if (hasPrev) listOf("§7Страница $page из $pages")
-            else listOf("§7Вы в начале списка")
+            else listOf("§7Вы в начале списка"),
+            material = if (hasPrev) Material.ARROW else Material.GRAY_STAINED_GLASS_PANE
         ))
         inventory.setItem(NAV_INFO_SLOT, navItem(
             label = "§fСтраница §e${page + 1}§f/§e$pages",
             nav = null,
-            lore = listOf("§7Игроков в списке: §f$total")
+            lore = listOf("§7Игроков в списке: §f$total"),
+            material = Material.BOOK
         ))
         inventory.setItem(NAV_NEXT_SLOT, navItem(
             label = if (hasNext) "§aСледующая →" else "§7Следующая →",
             nav = if (hasNext) "next" else null,
             lore = if (hasNext) listOf("§7Страница ${page + 2} из $pages")
-            else listOf("§7Вы в конце списка")
+            else listOf("§7Вы в конце списка"),
+            material = if (hasNext) Material.SPECTRAL_ARROW else Material.GRAY_STAINED_GLASS_PANE
         ))
     }
 
@@ -357,8 +388,8 @@ class AllInfoGUI(
      * реакция идёт по метке, а не по слоту: кнопка неотличима от декоративной стрелки
      * для случайного предмета в том же слоте, если layout когда-нибудь поменяется.
      */
-    private fun navItem(label: String, nav: String?, lore: List<String>): ItemStack {
-        val item = ItemStack(Material.ARROW)
+    private fun navItem(label: String, nav: String?, lore: List<String>, material: Material): ItemStack {
+        val item = ItemStack(material)
         val meta = item.itemMeta
         meta.setDisplayName(label)
         meta.lore = lore
@@ -368,18 +399,11 @@ class AllInfoGUI(
     }
 
     private fun fillEmptyState(inventory: Inventory) {
-        val filler = ItemStack(Material.GRAY_STAINED_GLASS_PANE)
-        val meta = filler.itemMeta
-        meta.setDisplayName("§7Нет данных")
-        meta.lore = listOf(
-            "§7Ни один игрок ещё не ударил другого",
-            "§7игрока с момента запуска сервера.",
-            "§8• модель не обучена (/daynac train)?",
-            "§8• не было PvP-ударов",
-            "§8• все ударившие — в режиме записи"
-        )
-        filler.itemMeta = meta
-        for (slot in 0 until GUI_SIZE) inventory.setItem(slot, filler)
+        val filler = ItemStack(Material.BLACK_STAINED_GLASS_PANE).apply {
+            itemMeta = itemMeta.apply { setDisplayName("§8 ") }
+        }
+        for (slot in CARD_START_SLOT until 45) inventory.setItem(slot, filler)
+
     }
 
     private fun buildLore(
